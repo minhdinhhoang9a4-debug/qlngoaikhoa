@@ -125,6 +125,8 @@
   .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:12px}
   td .btn.sm{margin:2px 0}
   @media(max-width:1380px){#meName{display:none}}
+  .modal-box.wide{max-width:860px} .modal-box .hbar{grid-template-columns:minmax(120px,1.5fr) 1fr 60px} .cls-me{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
+  .cls-row{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)} .cls-row:last-child{border-bottom:0}
   .search-res div{padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer} .search-res div:hover{background:var(--brandSoft)}
 </style>
 
@@ -203,7 +205,7 @@ function call(fn) {
 function busy(on, text) { $('#loading').classList.toggle('hidden', !on); if (text) $('#loadingText').textContent = text; }
 function toast(msg, bad) { var t = $('#toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.add('hidden'); }, 3500); }
 function fail(e) { busy(false); toast(e && e.message ? e.message : String(e), true); }
-function modal(html) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function modal(html, wide) { $('#modalBody').innerHTML = html; $('.modal-box').classList.toggle('wide', !!wide); $('#modal').classList.remove('hidden'); }
 function closeModal() { $('#modal').classList.add('hidden'); }
 $('#modalX').onclick = closeModal; $('#modal').onclick = function (e) { if (e.target.id === 'modal') closeModal(); };
 
@@ -217,6 +219,7 @@ function evMeta(e) {
   return '<div class="meta">' + typePill(e) + statusPill(e) + '<span>📅 ' + fmtDate(e.date) + (e.start ? ' · ' + esc(e.start) + (e.end ? '–' + esc(e.end) : '') : '') + '</span>' +
     (e.drl ? '<span class="pill drl">+' + esc(e.drl) + ' điểm RL</span>' : '') + (e.place ? '<span>📍 ' + esc(e.place) + '</span>' : '') + (e.org ? '<span>🏛 ' + esc(e.org) + '</span>' : '') +
     (e.joined ? '<span>👥 ' + e.joined + ' lượt tham gia</span>' : '') + (e.regs || e.ints ? '<span>📝 ' + (e.regs || 0) + ' đăng ký · ' + (e.ints || 0) + ' quan tâm</span>' : '') +
+    (e.classReg || e.classInt ? '<span class="pill ok" title="Chỉ hiển thị số lượng, không hiển thị danh tính">👥 ' + (e.classReg ? e.classReg + ' bạn cùng lớp đã đăng ký' : '') + (e.classReg && e.classInt ? ' · ' : '') + (e.classInt ? e.classInt + ' quan tâm' : '') + '</span>' : '') +
     (e.cold ? '<span class="pill new">Hoạt động mới</span>' : '') + '</div>' + (e.desc ? '<div class="desc" title="' + esc(e.desc) + '">' + esc(e.desc) + '</div>' : '');
 }
 /** Nút Đăng ký / Quan tâm (chỉ SV, chỉ hoạt động chưa kết thúc). */
@@ -300,28 +303,54 @@ var MODEL_VI = { 'User-based KNN': 'User-based KNN (Cosine)', 'Item-based KNN': 
 function plainReason(r) { return String(r || '').replace(/\s*\(SVD\)/, '').replace('Phù hợp xu hướng tham gia của bạn', 'Phù hợp với xu hướng tham gia của bạn'); }
 function techLine(e) {
   if (!TECH() || e.score == null || !S.curModel) return '';
-  var m = S.curModel.cold ? 'Phổ biến trong lớp (cold-start người dùng)' : (e.cold ? 'TF-IDF + Cosine (hoạt động mới)' : S.curModel.name);
+  var m = S.curModel.cold ? (e.cold ? 'Loại HĐ của lớp + TF-IDF hồ sơ lớp + bạn cùng lớp đăng ký' : 'Phổ biến trong lớp (cold-start người dùng)') : (e.cold ? 'TF-IDF + Cosine (hoạt động mới)' : S.curModel.name);
   return '<div class="tech">⚙ ' + esc(m) + ' · điểm = ' + e.score + '</div>';
 }
 function recItem(e, i) {
   return '<div class="rec"><div class="rank">' + (i + 1) + '</div><div><h4>' + esc(e.name) + '</h4>' + evMeta(e) +
-    (e.reason ? '<div class="why">' + esc(TECH() ? e.reason : plainReason(e.reason)) + '</div>' : '') + techLine(e) + regButtons(e) + '</div>' +
+    (e.reason && !((e.classReg || e.classInt) && /bạn cùng lớp/.test(e.reason)) ? '<div class="why">' + esc(TECH() ? e.reason : plainReason(e.reason)) + '</div>' : '') + techLine(e) + regButtons(e) + '</div>' +
     '<div style="text-align:right"><button class="btn sm" onclick="showSimilar(\'' + esc(e.id) + '\')">Tương tự</button>' +
     (e.score != null ? '<div class="bar" title="' + (TECH() ? 'Điểm mô hình ' + e.score : 'Mức độ phù hợp') + '"><i style="width:' + Math.min(100, Math.max(4, e.score * 100)) + '%"></i></div>' : '') + '</div></div>';
 }
 function renderStudentRec(h, target) {
-  var p = h.profile;
+  var p = h.profile; S.viewMssv = p.mssv;
+  var clsBtn = '<button class="btn sm" onclick="showClassStats()">📊 Lớp mình tham gia gì?</button>';
   S.curModel = { cold: h.coldUser, name: String(h.model || '').split(' + ')[0] };
   target.innerHTML =
     '<div class="hero"><div><p class="muted" style="margin:0">Xin chào,</p><h2>' + esc(p.name) + '</h2><div class="kv"><span class="pill">' + esc(p.mssv) + '</span><span class="pill">' + esc(p.lop) + '</span><span class="pill">Đã tham gia ' + h.history.length + ' hoạt động</span></div></div>' +
     (TECH() ? '<div class="model-tag">⚙ Mô hình đang dùng: <b>' + esc(h.model) + '</b></div>' : '<div class="model-tag">' + (h.coldUser ? 'Gợi ý theo hoạt động bạn cùng lớp hay tham gia' : 'Gợi ý dựa trên lịch sử tham gia của bạn') + '</div>') + '</div>' +
-    (h.coldUser ? '<div class="card section" style="background:var(--accentSoft)">Bạn chưa có lịch sử điểm danh, nên hệ thống gợi ý theo hoạt động mà <b>bạn cùng lớp</b> tham gia nhiều. Hãy thử tab <b>Khám phá</b> để chọn theo sở thích.</div>' : '') +
+    (h.coldUser ? '' : '<div class="row" style="margin-top:12px">' + clsBtn + '</div>') +
+    (h.coldUser ? '<div class="card section" style="background:var(--accentSoft)">Bạn chưa có lịch sử điểm danh, nên hệ thống gợi ý theo hoạt động mà <b>bạn cùng lớp</b> tham gia nhiều. Hãy thử tab <b>Khám phá</b> để chọn theo sở thích.<div style="margin-top:10px">' + clsBtn + '</div></div>' : '') +
     (h.registered && h.registered.length ? '<div class="section"><div class="sec-h"><h3>Hoạt động bạn đã đăng ký / quan tâm</h3><span class="muted small">Tín hiệu này cũng được đưa vào mô hình gợi ý</span></div><div class="card list">' +
       h.registered.map(function (e, i) { return recItem(Object.assign({}, e, { reason: (e.myReg === 'DANGKY' ? 'Bạn đã đăng ký' : 'Bạn đang quan tâm') + (e.attended ? ' · đã điểm danh' : '') }), i); }).join('') + '</div></div>' : '') +
-    '<div class="section"><div class="sec-h"><h3>Sắp diễn ra – phù hợp với bạn</h3><span class="muted small">' + (TECH() ? 'Hoạt động mới (ít dữ liệu) được xếp hạng bằng TF-IDF + Cosine' : 'Dựa trên nội dung các hoạt động bạn từng tham gia') + '</span></div><div class="card list">' +
+    '<div class="section"><div class="sec-h"><h3>Sắp diễn ra – phù hợp với bạn</h3><span class="muted small">' + (h.coldUser ? (TECH() ? 'SV chưa có lịch sử: xếp theo loại HĐ lớp hay tham gia + TF-IDF hồ sơ lớp + số bạn cùng lớp đăng ký' : 'Dựa trên hoạt động lớp bạn hay tham gia và các bạn cùng lớp đã đăng ký')
+      : (TECH() ? 'Hoạt động mới (ít dữ liệu) được xếp hạng bằng TF-IDF + Cosine' : 'Dựa trên nội dung các hoạt động bạn từng tham gia')) + '</span></div><div class="card list">' +
     (h.upcoming.length ? h.upcoming.map(recItem).join('') : '<div class="empty">' + (h.registered && h.registered.length ? 'Bạn đã đăng ký / quan tâm tất cả hoạt động sắp diễn ra.' : 'Hiện chưa có hoạt động nào sắp diễn ra. Khi nhà trường đăng hoạt động mới, gợi ý sẽ xuất hiện ở đây.') + '</div>') + '</div></div>' +
     '<div class="section"><div class="sec-h"><h3>Top ' + h.recommendations.length + ' hoạt động gợi ý</h3><span class="muted small">Xếp hạng trên toàn bộ hoạt động bạn chưa tham gia</span></div><div class="card list">' +
     (h.recommendations.length ? h.recommendations.map(recItem).join('') : '<div class="empty">Không có hoạt động để gợi ý.</div>') + '</div></div>';
+}
+/* ---------- Thống kê "Lớp mình tham gia gì?" (chỉ số liệu tổng hợp, không có danh tính) ---------- */
+function showClassStats() {
+  busy(true, 'Đang thống kê lớp…');
+  var p = S.role === 'admin' ? call('apiAdminClassStats', S.token, S.viewMssv) : call('apiClassStats', S.token);
+  p.then(function (c) {
+    busy(false);
+    var pctA = c.size ? Math.round(100 * c.active / c.size) : 0, topObj = {}, lbl = {};
+    c.top.forEach(function (e, i) { var k = (i + 1) + '. ' + e.name; topObj[k] = e.n; lbl[k] = e; });
+    var me = S.role === 'admin' ? 'Sinh viên này' : 'Bạn';
+    modal('<h3>📊 Lớp ' + esc(c.lop) + ' tham gia gì?</h3><p class="small muted" style="margin-top:-4px">Số liệu tổng hợp của cả lớp – không hiển thị danh tính từng sinh viên.</p>' +
+      '<div class="grid g4">' + [[c.size, 'sinh viên trong lớp'], [c.active + ' <span class="small muted">(' + pctA + '%)</span>', 'bạn đã từng tham gia'], [c.total, 'lượt tham gia'], [c.avg.toFixed(1), 'hoạt động / sinh viên']]
+        .map(function (x) { return '<div class="card stat" style="padding:14px 16px"><b style="font-size:24px">' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join('') + '</div>' +
+      '<div class="cls-me"><span class="pill">' + me + ': ' + c.my + ' hoạt động</span><span class="pill">Trung bình lớp: ' + c.avg.toFixed(1) + '</span>' +
+      (c.nClasses ? '<span class="pill ok">Lớp xếp hạng ' + c.rank + '/' + c.nClasses + ' về tỉ lệ tham gia</span>' : '') + '</div>' +
+      '<div class="grid g2 section" style="margin-top:14px"><div><h3 style="font-size:15px">Theo loại hoạt động</h3>' + (Object.keys(c.byType).length ? hbars(c.byType, { sort: true, fmt: function (v) { return v + ' lượt'; } }) : '<p class="muted small">Lớp chưa có lượt tham gia nào</p>') + '</div>' +
+      '<div><h3 style="font-size:15px">Hoạt động lớp tham gia nhiều nhất</h3>' + (c.top.length ? hbars(topObj, { fmt: function (v) { return v + ' bạn'; } }) : '<p class="muted small">Chưa có dữ liệu</p>') + '</div></div>' +
+      '<h3 class="section" style="font-size:15px">Sắp diễn ra – các bạn cùng lớp đăng ký</h3>' +
+      (c.upcoming.length ? c.upcoming.map(function (e) {
+        return '<div class="cls-row"><div><b>' + esc(e.name) + '</b><div class="meta">' + typePill(e) + '<span>📅 ' + fmtDate(e.date) + (e.start ? ' · ' + esc(e.start) : '') + '</span>' + (e.drl ? '<span class="pill drl">+' + esc(e.drl) + ' điểm RL</span>' : '') + '</div>' + regButtons(e) + '</div>' +
+          '<div class="sim-nums"><b style="font-size:15px;color:var(--ink)">' + e.classReg + '</b> đăng ký<br>' + e.classInt + ' quan tâm</div></div>';
+      }).join('') : '<p class="muted small">Hiện chưa có hoạt động nào sắp diễn ra.</p>'), true);
+  }).catch(fail);
 }
 function vRec() { loadHome().then(function (h) { renderStudentRec(h, $('#view')); }).catch(fail); }
 
