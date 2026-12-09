@@ -189,7 +189,7 @@ function fmtDate(d) { var m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/); retur
 function pct(x) { return (x * 100).toFixed(1) + '%'; }
 /* ====== KẾT NỐI API (Apps Script Web App) ======
  * Dán URL triển khai Web App (kết thúc bằng /exec) vào API_URL bên dưới. */
-var API_URL = 'https://script.google.com/macros/s/AKfycbx2lB0gYhthck2jEME0hG_Y4dCPN5GCpb2aAvJJN0LENJ-BRHPQiQ4v37g3NtOD_6Yz/exec';
+var API_URL = 'https://script.google.com/macros/s/AKfycbzY45Bov6HqgmCNodF-LXBJgSMEdAi85zslcw-XlAupULmgHKyXnTXKNJ8ABi8vueR3/exec';
 function apiUrl() { return API_URL.trim(); }
 function call(fn) {
   var args = Array.prototype.slice.call(arguments, 1), url = apiUrl();
