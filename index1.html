@@ -188,7 +188,7 @@ function fmtDate(d) { var m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/); retur
 function pct(x) { return (x * 100).toFixed(1) + '%'; }
 /* ====== KẾT NỐI API (Apps Script Web App) ======
  * Dán URL triển khai Web App (kết thúc bằng /exec) vào API_URL bên dưới. */
-var API_URL = 'https://script.google.com/macros/s/AKfycbzY45Bov6HqgmCNodF-LXBJgSMEdAi85zslcw-XlAupULmgHKyXnTXKNJ8ABi8vueR3/exec';
+var API_URL = 'https://script.google.com/macros/s/AKfycbxXO3g-sTzUbAbWCslR6KBiRgeoz-wF_bAziDOrXlg_r4eVGo_ILjyeCeW5yNU6ksff/exec';
 function apiUrl() { return API_URL.trim(); }
 function call(fn) {
   var args = Array.prototype.slice.call(arguments, 1), url = apiUrl();
@@ -262,12 +262,27 @@ function logout(silent) {
 }
 $('#logoutBtn').onclick = function () { logout(); };
 $('#pwBtn').onclick = function () {
-  var rule = S.role === 'admin' ? '≥ 8 ký tự, có cả chữ và số' : '≥ 6 ký tự, khác MSSV';
-  modal('<h3>Đổi mật khẩu</h3><p class="small muted">Tài khoản: <b>' + esc(S.id) + '</b></p><label>Mật khẩu hiện tại<input type="password" id="pw0" autocomplete="current-password"></label><label>Mật khẩu mới (' + rule + ')<input type="password" id="pw1" autocomplete="new-password"></label><label>Nhập lại mật khẩu mới<input type="password" id="pw2"></label><button class="btn primary" id="pwSave">Lưu</button>');
+  var admin = S.role === 'admin', rule = admin ? '≥ 8 ký tự, có cả chữ và số' : '≥ 6 ký tự, khác MSSV';
+  modal('<h3>Đổi mật khẩu</h3><p class="small muted">Tài khoản: <b>' + esc(S.id) + '</b></p>' +
+    '<label>Mật khẩu hiện tại<input type="password" id="pw0" autocomplete="current-password"></label>' +
+    '<label>Mật khẩu mới (' + rule + ')<input type="password" id="pw1" autocomplete="new-password"></label>' +
+    '<label>Nhập lại mật khẩu mới<input type="password" id="pw2" autocomplete="new-password"></label>' +
+    '<p class="err" id="pwErr"></p><button class="btn primary" id="pwSave">Lưu</button>');
+  setTimeout(function () { $('#pw0').focus(); }, 50);
+  var showErr = function (m) { $('#pwErr').textContent = m; };
   $('#pwSave').onclick = function () {
-    if ($('#pw1').value !== $('#pw2').value) return toast('Mật khẩu nhập lại không khớp', true);
-    busy(true, 'Đang lưu…');
-    call('apiChangePassword', S.token, $('#pw0').value, $('#pw1').value).then(function () { busy(false); closeModal(); $('#notice').classList.add('hidden'); toast('Đã đổi mật khẩu'); }).catch(fail);
+    var o = $('#pw0').value, n = $('#pw1').value;
+    if (!o) return showErr('Nhập mật khẩu hiện tại');
+    if (n.length < (admin ? 8 : 6)) return showErr('Mật khẩu mới cần ít nhất ' + (admin ? 8 : 6) + ' ký tự');
+    if (admin && !(/[A-Za-z]/.test(n) && /\d/.test(n))) return showErr('Mật khẩu quản trị cần có cả chữ và số');
+    if (!admin && n.toUpperCase() === String(S.id).toUpperCase()) return showErr('Mật khẩu mới không được trùng MSSV');
+    if (n === o) return showErr('Mật khẩu mới phải khác mật khẩu hiện tại');
+    if (n !== $('#pw2').value) return showErr('Mật khẩu nhập lại không khớp');
+    showErr(''); busy(true, 'Đang lưu…');
+    call('apiChangePassword', S.token, o, n).then(function () {
+      busy(false); closeModal(); $('#notice').classList.add('hidden');
+      toast('Đã đổi mật khẩu. Lần sau hãy đăng nhập bằng mật khẩu mới.');
+    }).catch(function (e) { busy(false); showErr(e.message); });
   };
 };
 
@@ -384,27 +399,48 @@ function similarModal(r, title) {
 }
 function showSimilar(id) { busy(true, 'Đang tìm hoạt động tương tự…'); call('apiSimilar', S.token, id).then(function (r) { busy(false); similarModal(r); }).catch(fail); }
 
+/* ---------- Khám phá: lọc theo điều kiện đã chọn, rồi xếp hạng theo nội dung (TF-IDF) ---------- */
+function techMode() { return typeof TECH === 'function' ? TECH() : true; }
 function vExplore() {
-  var v = $('#view');
-  v.innerHTML = '<div class="sec-h"><h2>Khám phá theo thuộc tính</h2><span class="muted">Chọn/nhập thuộc tính rồi bấm “Gợi ý” – mô hình TF-IDF + Cosine xếp hạng hoạt động</span></div>' +
-    '<div class="grid g2"><div class="card"><h3>Đầu vào</h3><div class="small muted">Loại hoạt động</div><div class="checks" id="exT">' +
+  var v = $('#view'), stu = S.role === 'student';
+  v.innerHTML = '<div class="sec-h"><h2>Khám phá theo thuộc tính</h2><span class="muted">' +
+    (techMode() ? 'Lọc theo loại, buổi, từ khoá → xếp hạng trong nhóm đã lọc bằng TF-IDF + Cosine' : 'Chọn điều kiện rồi bấm “Gợi ý” – hệ thống lọc đúng điều kiện bạn chọn, rồi xếp theo mức độ phù hợp') + '</span></div>' +
+    '<div class="grid g2"><div class="card"><h3>Điều kiện</h3><div class="small muted">Loại hoạt động <span class="muted">(chọn nhiều = một trong các loại)</span></div><div class="checks" id="exT">' +
     S.types.map(function (t) { return '<label class="chk"><input type="checkbox" value="' + esc(t.name) + '">' + esc(t.name) + '</label>'; }).join('') + '</div>' +
     '<div class="small muted">Buổi</div><div class="checks" id="exB">' + ['sáng', 'chiều', 'tối'].map(function (b) { return '<label class="chk"><input type="checkbox" value="' + b + '">Buổi ' + b + '</label>'; }).join('') + '</div>' +
     '<label>Từ khoá<input id="exK" placeholder="VD: cổ vũ bóng đá, tuyển sinh, vệ sinh môi trường…"></label>' +
-    '<div class="checks"><label class="chk"><input type="checkbox" id="exO">Chỉ hoạt động sắp diễn ra</label>' + (S.role === 'student' ? '<label class="chk"><input type="checkbox" id="exP" checked>Kết hợp sở thích của tôi</label>' : '') + '</div>' +
+    '<div class="checks"><label class="chk"><input type="checkbox" id="exO"' + (stu ? ' checked' : '') + '>Chỉ hoạt động sắp diễn ra</label>' + (stu ? '<label class="chk"><input type="checkbox" id="exP" checked>Kết hợp sở thích của tôi</label>' : '') + '</div>' +
     '<button class="btn accent" id="exGo">Gợi ý</button></div><div class="card"><h3>Kết quả</h3><div id="exR" class="list"><div class="empty">Chưa có truy vấn</div></div></div></div>';
   if (!S.types.length) call('apiTypes', S.token).then(function (t) { S.types = t; vExplore(); });
-  $('#exGo').onclick = function () {
+  var go = function () {
     var q = { types: $$('#exT input:checked').map(function (i) { return i.value; }), buoi: $$('#exB input:checked').map(function (i) { return i.value; }),
       keywords: $('#exK').value, onlyOpen: $('#exO').checked, personal: $('#exP') ? $('#exP').checked : false };
-    busy(true, 'Đang xếp hạng…');
-    call('apiExplore', S.token, q).then(function (r) {
-      busy(false);
-      $('#exR').innerHTML = r.items.length ? r.items.map(function (e, i) {
-        return recItem(Object.assign({}, e, { reason: e.mine ? 'Bạn đã tham gia hoạt động này' : '' }), i);
-      }).join('') : '<div class="empty">Không có hoạt động phù hợp</div>';
-    }).catch(fail);
+    busy(true, 'Đang tìm…');
+    call('apiExplore', S.token, q).then(function (r) { busy(false); renderExplore(r, q); }).catch(fail);
   };
+  $('#exGo').onclick = go; $('#exK').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+}
+function renderExplore(r, q) {
+  var t = techMode(), sortTxt = {
+    keyword: t ? 'cosine TF-IDF giữa từ khoá và hoạt động' + (q.personal ? ' (70%) + hồ sơ sở thích (30%)' : '') : 'mức độ giống từ khoá' + (q.personal ? ' và sở thích của bạn' : ''),
+    personal: t ? 'cosine TF-IDF giữa hồ sơ sở thích và hoạt động' : 'mức độ phù hợp với sở thích của bạn',
+    'default': 'sắp diễn ra gần nhất, sau đó hoạt động đông người tham gia'
+  }[r.mode];
+  var item = function (e, i, why) { return recItem(Object.assign({}, e, { reason: why, score: r.mode === 'default' ? null : e.score }), i); };
+  var html = '';
+  if (r.total) {
+    html += '<p class="small muted" style="margin:0 0 6px">' + r.total + ' hoạt động khớp đủ điều kiện' + (r.conditions.length ? ': <b>' + r.conditions.map(esc).join(' + ') + '</b>' : '') + '. Xếp theo ' + sortTxt + '.</p>' +
+      r.items.map(function (e, i) { return item(e, i, e.mine ? 'Bạn đã tham gia hoạt động này' : ''); }).join('');
+  } else {
+    html += '<div class="empty" style="padding:18px">Không có hoạt động nào khớp đủ điều kiện' + (r.conditions.length ? ' <b>' + r.conditions.map(esc).join(' + ') + '</b>' : '') + '.' +
+      (r.kwUnknown ? '<br>Từ khoá chưa xuất hiện trong tên hoặc mô tả của hoạt động nào.' : '') +
+      (r.hiddenClosed ? '<br>' + r.hiddenClosed + ' hoạt động khớp nhưng đã kết thúc – bỏ chọn “Chỉ hoạt động sắp diễn ra” để xem.' : '') + '</div>';
+  }
+  if (r.partial && r.partial.length) {
+    html += '<h4 style="margin:18px 0 4px">Gần đúng – khớp một phần</h4>' +
+      r.partial.map(function (e, i) { return item(e, i, 'Khớp: ' + e.matched.join(', ') + ' · Thiếu: ' + e.missing.join(', ')); }).join('');
+  }
+  $('#exR').innerHTML = html;
 }
 
 function renderCompare(h, target) {
