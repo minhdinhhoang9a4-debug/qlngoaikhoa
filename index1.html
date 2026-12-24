@@ -188,7 +188,7 @@ function fmtDate(d) { var m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/); retur
 function pct(x) { return (x * 100).toFixed(1) + '%'; }
 /* ====== KẾT NỐI API (Apps Script Web App) ======
  * Dán URL triển khai Web App (kết thúc bằng /exec) vào API_URL bên dưới. */
-var API_URL = 'https://script.google.com/macros/s/AKfycbwJ9PqAu1lmrWPWAKArKfJvdkwx4P0lJ5T5Z2A74hXgDA6rxmGh70ZtRszU7fk1LH42/exec';
+var API_URL = 'https://script.google.com/macros/s/AKfycbyXfCTNSqC7EwFMTOlbSV5JZADq-ErbNDQYw8XTcQGrAH2EYK9DFRm5yzyT7X0IwI0b/exec';
 function apiUrl() { return API_URL.trim(); }
 function call(fn) {
   var args = Array.prototype.slice.call(arguments, 1), url = apiUrl();
@@ -518,7 +518,7 @@ function vModels() {
       '<button class="btn accent" id="evGo">▶ Huấn luyện &amp; đánh giá</button></div></div><div id="evOut">' + (o.lastEval ? evalTables(o.lastEval) : '') + '</div>';
     $('#cfSave').onclick = function () {
       busy(true, 'Đang lưu…');
-      call('apiAdminSaveConfig', S.token, { active: $('#cfA').value, userK: $('#cfU').value, itemK: $('#cfI').value, svdF: $('#cfF').value, minInteract: $('#cfM').value, useRatings: $('#cfR').checked, useInterest: $('#cfG').checked })
+      call('AdminSaveConfig', S.token, { active: $('#cfA').value, userK: $('#cfU').value, itemK: $('#cfI').value, svdF: $('#cfF').value, minInteract: $('#cfM').value, useRatings: $('#cfR').checked, useInterest: $('#cfG').checked })
         .then(function () { busy(false); toast('Đã lưu cấu hình'); }).catch(fail);
     };
     $('#evGo').onclick = function () {
